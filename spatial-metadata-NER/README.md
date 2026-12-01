@@ -1,76 +1,44 @@
-# NER Augmentation Pipeline
+# SoilWise Spatial Extent – NLP module
 
-This repository contains a Python pipeline for augmenting metadata records with Named Entity Recognition (NER) outputs using a trained spaCy model. The pipeline extracts **location** entities from titles and abstracts stored in a PostgreSQL database and writes the augmented information back into metadata tables.
+HTTP service implementing section 5 of the *SoilWise Spatial Extent – Integration Spec v1.1*.
+It finds place names in a record's title, abstract and keywords with a spaCy NER model, geocodes
+each distinct place with Nominatim and returns one extent (`bbox` + optional GeoJSON `geometry`) per place.
 
----
+The module is stateless: it never touches the database; everything comes in the request.
 
-## Features
-
-- Extracts `Location_positive` entities using a custom spaCy model  
-- Processes metadata in batches  
-- Writes augmentations to `metadata.augments`  
-- Tracks processing status in `metadata.augment_status`
-- Uses structured logging for full visibility  
-
----
-
-## How It Works
-
-1. Load a trained spaCy model.
-2. Retrieve unprocessed records from `harvest.items`.
-3. Run NER pipeline on `title` and `abstract` fields.
-4. Store extracted entities in JSON format in `metadata.augments`.
-5. Record processing status in `metadata.augment_status`.
-
----
-
-## Expected Database Tables
-
-### `metadata.records`
-| Column       | Description |
-|--------------|-------------|
-| identifier   | Primary key |
-| title        | Title text  |
-| abstract     | Abstract    |
-
-### `metadata.augments`
-| Column     | Description                   |
-|------------|--------------------------------|
-| record_id  | ID of processed record         |
-| property   | `title` or `abstract`          |
-| value      | JSON list of extracted entities |
-| process    | Name of process (`NER-augmentation`) |
-
-### `metadata.augment_status`
-| Column     | Description              |
-|------------|---------------------------|
-| record_id  | Processed record ID       |
-| status     | Typically `processed`     |
-| process    | Process name              |
-
----
-
-## Installation (using `uv`)
+## Run
 
 ```bash
-uv venv
 uv sync
-```
----
-
-## Usage
-```bash
-uv run ner_augment.py --model-path trained_models/20260204_output/model-best
-uv run NER_extractor.py --export-debug output/test.json --max-records 200 --model-path trained_models/20260204_output/model-best 
+uv run uvicorn NER_extractor:app --port 8000
+# or
+docker build -t soilwise-nlp-extent . && docker run -p 8000:8000 soilwise-nlp-extent
 ```
 
-Create a .ENV file with db connect parameters
+Endpoints: `POST /v1/extract`, `GET /health`, `GET /version`. Tests: `uv run pytest tests`.
 
-```
-POSTGRES_HOST=exampl.com
-POSTGRES_PORT=5432
-POSTGRES_DB=test
-POSTGRES_USER=test
-POSTGRES_PASSWORD=*****
-MODEL_PATH=spatial-metadata-NER/trained_models/20251204_output/model-best
-```
+## Behaviour
+
+| Case | Result |
+|---|---|
+| ≥1 place geocoded | `extracted`, one extent per distinct place (case-insensitive), `place_name` as first written |
+| No place recognised / none resolvable | `no_location` |
+| Nominatim failing/timing out for every place, or internal error | `module_error` (retryable) |
+| Malformed body, missing `title`, >50 records | HTTP 400 `{"error": "..."}` |
+
+- **Confidence** is not sent (no calibrated score exists); the orchestrator then accepts the extents.
+- **Geometry**: Polygon/MultiPolygon only, simplified (`SIMPLIFY_TOLERANCE`), 6 decimals; `bbox` always encloses it.
+- **Time budget**: each record gets `RECORD_TIMEOUT` (9 s) in total; places not geocoded in time are listed in `message`.
+- **Caching/rate limiting**: in-memory cache, one Nominatim request per `NOMINATIM_MIN_INTERVAL` seconds (1.2 s default).
+
+## Configuration (environment variables)
+
+`MODEL_PATH`, `NOMINATIM_DOMAIN`, `NOMINATIM_SCHEME`, `NOMINATIM_MIN_INTERVAL`, `NOMINATIM_TIMEOUT`,
+`RECORD_TIMEOUT`, `INCLUDE_GEOMETRY`, `SIMPLIFY_TOLERANCE`, `LOG_LEVEL` – see the header of `NER_extractor.py`.
+
+## OpenStreetMap licence
+
+Coordinates come from OpenStreetMap via Nominatim: © OpenStreetMap contributors, ODbL 1.0
+(<https://openstreetmap.org/copyright>). Consumers displaying or redistributing these extents must attribute OSM.
+For catalogue-scale volumes use a private Nominatim instance (`NOMINATIM_DOMAIN`, `NOMINATIM_SCHEME`)
+instead of the public one, which allows at most 1 request/s (4/min for jobs running over 24 h).

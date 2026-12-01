@@ -9,14 +9,20 @@ description = "NER-based spatial metadata augmentation with Nominatim geocoding 
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "psycopg2-binary>=2.9.11",
     "spacy>=3.8.11",
-    "python-dotenv>=1.0.0",
     "geopy>=2.4.0",
     "shapely>=2.0.0",
+    "fastapi>=0.165.0",
+    "uvicorn[standard]>=0.55.0",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["NER_extractor.py"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.17.0",
+    "pytest>=9.2.0",
+]
 
 
