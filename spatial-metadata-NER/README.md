@@ -60,7 +60,8 @@ uv sync
 
 ## Usage
 ```bash
-uv run ner_augment.py --model-path trained_models/20251204_output/model-best
+uv run ner_augment.py --model-path trained_models/20260204_output/model-best
+uv run NER_extractor.py --export-debug output/test.json --max-records 200 --model-path trained_models/20260204_output/model-best 
 ```
 
 Create a .ENV file with db connect parameters

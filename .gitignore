@@ -6,3 +6,6 @@ __pycache__/
 *.venv
 **/datadump/
 **/.ipynb_checkpoints/*
+agents_docs
+spatial-metadata-NER/output
+spatial-metadata-NER/tests
