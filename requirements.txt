@@ -15,4 +15,6 @@ asyncio
 aiohttp
 asyncpg
 sentence-transformers
-
+remotezip
+SQLAlchemy
+databases
