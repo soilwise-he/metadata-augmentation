@@ -17,15 +17,15 @@ removed.
 
 ## Keywords per record
 
-![Distribution of keywords per record](report_figures/keywords_per_record_distribution.png)
+<img src="report_figures/keywords_per_record_distribution.png" alt="Distribution of keywords per record" width="600">
 
 **Mean 6.55, median 7** over all records.
 
-- **The prompt's "at most 10" sets the upper end.**.
+- **The prompt's "at most 10" sets the upper end.**
 - **Counts above 10 come from shared labels, not from the model.** One label
   can belong to several concepts, and every one of those concepts is written.
 
-![Keywords per record by available text](report_figures/keywords_by_text_length.png)
+<img src="report_figures/keywords_by_text_length.png" alt="Keywords per record by available text" width="600">
 
 Longer text leads to more keywords.
 
