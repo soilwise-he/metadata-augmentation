@@ -248,7 +248,7 @@ async def main():
                     print(f"Processing record {record["identifier"]}")
                     lnks = process_record(record["identifier"])
                     lnks = expand_zip(lnks)
-                    lnks = {('url' if k == 'href' else k): v for k, v in my_dict.items()}
+                    lnks = {('url' if k == 'href' else k): v for k, v in my_dict.items()} # distribution expects l['url']
                     if lnks:
                         await database.fetch_one("""INSERT INTO metadata.augment_status(
                             record_id, status, process, date)

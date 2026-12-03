@@ -2,12 +2,13 @@ from fetch import process_record, expand_zip
 import traceback
 
 
+
 # using linkset text format
 try: 
     ls = process_record('10.7488/era/7536')
     ls = expand_zip(ls)
     if ls:
-        print('edinburough ok',ls)
+        print('edinburough ok',ls[0])
 except Exception as e:
     print(traceback.format_exc())
 
@@ -16,7 +17,7 @@ try:
     ls = process_record('10.5281/zenodo.891158')
     ls = expand_zip(ls)
     if ls:
-        print('zenodo ok',ls)
+        print('zenodo ok',ls[0])
 except Exception as e:
     print(traceback.format_exc())
 
@@ -25,7 +26,7 @@ try:
     ls = process_record('10.17605/OSF.IO/A69R5')
     ls = expand_zip(ls)
     if ls:
-        print('osf ok',ls)
+        print('osf ok',ls[0])
 except Exception as e:
     print(traceback.format_exc())
 
@@ -52,15 +53,15 @@ except Exception as e:
 
 # timeout
 try:
-    process_record('10.57880/rdspace-ubt-52')
-    print('not existing not ok (not)')    
+    lk = process_record('10.57880/rdspace-ubt-52')
+    print('unexpected not existing not ok (not)',lk)    
 except Exception as e:
     print('not existing ok (not)')
 
-
 # service not known
 try:
-    process_record('10.3724/sp.j.1227.2012.00420'):
-        print('unexpected; unknown should fail')
+    lk = process_record('10.3724/sp.j.1227.2012.00420')
+    print('unexpected; unknown should fail',lk)
 except Exception as e:
     print('unknown ok')
+
