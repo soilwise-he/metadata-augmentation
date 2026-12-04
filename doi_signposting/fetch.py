@@ -9,7 +9,7 @@ import traceback
 import asyncio
 import databases
 from remotezip import RemoteZip
-from html.parser import HTMLParser
+from bs4 import BeautifulSoup
 
 
 # import tracemalloc
@@ -111,32 +111,6 @@ def parse_links(value):
 def process_record(id):
     # this method extracts link references from a doi using signposting.org
     
-    # logic to parse html and retrieve <link rel="linkset"> elements
-    class LinkParser(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.in_head = False
-            self.linkset = None
-
-        def handle_starttag(self, tag, attrs):
-            attrs = dict(attrs)
-
-            if tag == "head":
-                self.in_head = True
-            elif tag == "body":
-                self.in_head = False
-            elif tag == "link" and self.in_head:
-                if "linkset" in attrs.get("rel", "").lower().split():
-                    self.linkset = (
-                        attrs.get("href"),
-                        attrs.get("type", "")
-                    )
-
-        def handle_endtag(self, tag):
-            if tag == "head":
-                self.in_head = False
-    
-
     doi_url = f"https://doi.org/{id}"
 
     # Resolve DOI and find Link Set
@@ -170,12 +144,19 @@ def process_record(id):
                 errors="replace"
             )
 
-        parser = LinkParser()
-        parser.feed(html)
+        soup = BeautifulSoup(html, "html.parser")
 
-        if parser.linkset:
-            href, linkset_type = parser.linkset
-            linkset_url = urljoin(doi_url, parser.linkset)
+        link_element = soup.head.find(
+            "link",
+            rel=lambda value: value and "linkset" in value
+        )
+
+        if link_element:
+            linkset_url = urljoin(landing_url, link_element.get("href"))
+            linkset_type = link_element.get("type", "")
+        else:
+            linkset_url = None
+            linkset_type = None
 
     if not linkset_url:
         return []
