@@ -43,12 +43,12 @@ SIGNPOSTINGDOMAINS = os.getenv('SIGNPOSTINGDOMAINS',sp_domains).split(',')
 # -----------------------------
 async def get_records():
     return await database.fetch_all("""SELECT identifier FROM metadata.records 
-                       WHERE identifier like '10.%'
+                       WHERE split_part(IDENTIFIER, '/', 1) = ANY(:dois)
                        AND identifier not in (
                          SELECT record_id FROM metadata.augment_status
                          WHERE process='doi-signposting'
                          AND date > NOW() - INTERVAL '30 DAYS')
-                       LIMIT :limit""", values={"limit":int(os.getenv('SP_LIMIT','50'))})
+                       LIMIT :limit""", values={"dois": SIGNPOSTINGDOMAINS, "limit":int(os.getenv('SP_LIMIT','50'))})
 
 
 # Parse comma-separated HTTP Link values, respecting quoted strings.
@@ -217,10 +217,8 @@ def expand_zip(links):
     return links
 
 async def main():
-
     await database.connect()
     records = await get_records()
-
     if records:
         for record in records:
             try:
@@ -229,7 +227,7 @@ async def main():
                     print(f"Processing record {record["identifier"]}")
                     lnks = process_record(record["identifier"])
                     lnks = expand_zip(lnks)
-                    lnks = {('url' if k == 'href' else k): v for k, v in my_dict.items()} # distribution expects l['url']
+                    lnks = [{('url' if k == 'href' else k): v for k, v in l.items()} for l in lnks] # distribution expects l['url']
                     if lnks:
                         await database.fetch_one("""INSERT INTO metadata.augment_status(
                             record_id, status, process, date)
@@ -245,8 +243,9 @@ async def main():
                                 "links": json.dumps(lnks), 
                                 "process": 'doi-signposting'}) 
                     else:
-                        raise Exception('No links in record')    
+                        raise Exception('No links in record',record["identifier"])    
             except Exception as e:
+                print('exp',e)
                 await database.fetch_one("""INSERT INTO metadata.augment_status(
                     record_id, status, process, date, details)
                     VALUES (:id, :status, :proces, NOW(), :trace)""", values={
