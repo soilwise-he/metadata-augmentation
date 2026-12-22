@@ -29,7 +29,7 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 
 import numpy as np
 import shapely
@@ -110,6 +110,7 @@ class GeocodeUnavailable(Exception):
 class Place:
     bbox: List[float]
     geometry: Optional[Dict[str, Any]]
+    osm_key: Optional[Tuple[str, int]] = None  # (osm_type, osm_id); ids repeat across types
 
 
 def _round6(coords: np.ndarray) -> np.ndarray:
@@ -187,7 +188,9 @@ class Geocoder:
         if not (-180 <= bbox[0] <= bbox[2] <= 180 and -90 <= bbox[1] <= bbox[3] <= 90):
             logger.warning("Discarding out-of-range bbox %s", bbox)
             return None
-        return Place(bbox=bbox, geometry=geometry)
+        osm_type, osm_id = raw.get("osm_type"), raw.get("osm_id")
+        osm_key = (osm_type, osm_id) if osm_type and osm_id is not None else None
+        return Place(bbox=bbox, geometry=geometry, osm_key=osm_key)
 
     def _polygon(self, geojson: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Simplified, 6-decimal Polygon/MultiPolygon from Nominatim GeoJSON, else None."""
@@ -223,7 +226,8 @@ class Extractor:
         NER runs on all texts; keywords are additionally matched against known countries.
         Aliases of one country count as one place.
         """
-        texts = [record.title, record.abstract or "", *(record.keywords or [])]
+        # The model was used on "title | abstract"; splitting them changes what it detects
+        texts = [" | ".join([record.title, record.abstract or ""]), *(record.keywords or [])]
         places: Dict[str, Tuple[str, str]] = {}
 
         def add(name: str) -> None:
@@ -251,6 +255,7 @@ class Extractor:
                 )
 
             extents: List[Extent] = []
+            seen_osm: Set[Tuple[str, int]] = set()
             unresolved: List[str] = []
             failed: List[str] = []
             last_error = ""
@@ -263,8 +268,12 @@ class Extractor:
                     continue
                 if place is None:
                     unresolved.append(name)
-                else:
-                    extents.append(Extent(bbox=place.bbox, place_name=name, geometry=place.geometry))
+                    continue
+                if place.osm_key:
+                    if place.osm_key in seen_osm:
+                        continue  # another name for a place already added; the first name wins
+                    seen_osm.add(place.osm_key)
+                extents.append(Extent(bbox=place.bbox, place_name=name, geometry=place.geometry))
 
             if extents:
                 message = None

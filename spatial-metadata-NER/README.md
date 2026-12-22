@@ -25,7 +25,7 @@ Endpoints: `POST /v1/extract`, `GET /health`, `GET /version`. Tests: `uv run pyt
 
 | Case | Result |
 |---|---|
-| ≥1 place geocoded | `extracted`, one extent per distinct place (case-insensitive), `place_name` as first written |
+| ≥1 place geocoded | `extracted`, one extent per distinct place (case-insensitive; names resolving to the same OSM object are merged), `place_name` as first written |
 | No place recognised / none resolvable | `no_location` |
 | Nominatim failing/timing out for every place, or internal error | `module_error` (retryable) |
 | Malformed body, missing `title`, >50 records | HTTP 400 `{"error": "..."}` |
