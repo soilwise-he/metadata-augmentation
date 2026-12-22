@@ -4,6 +4,10 @@ HTTP service implementing section 5 of the *SoilWise Spatial Extent – Integrat
 It finds place names in a record's title, abstract and keywords with a spaCy NER model, geocodes
 each distinct place with Nominatim and returns one extent (`bbox` + optional GeoJSON `geometry`) per place.
 
+Keywords give the model little context, so they are also matched against the European countries and
+aliases in `gazetteer.py`. A whole keyword (or comma-separated part) must match, ignoring case; aliases
+such as `Deutschland` and `Germany` count as one place. Regions are only found if the model tags them.
+
 The module is stateless: it never touches the database; everything comes in the request.
 
 ## Run

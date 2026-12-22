@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["NER_extractor.py"]
+packages = ["NER_extractor.py", "gazetteer.py"]
 
 [dependency-groups]
 dev = [

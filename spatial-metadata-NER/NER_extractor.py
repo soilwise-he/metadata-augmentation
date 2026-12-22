@@ -1,7 +1,8 @@
 """SoilWise Spatial Extent - NLP module (Integration Spec v1.1, section 5).
 
 Stateless HTTP service: receives records (title/abstract/keywords) on
-POST /v1/extract, finds place names with a trained spaCy NER model, geocodes them
+POST /v1/extract, finds place names with a trained spaCy NER model (plus a country
+gazetteer for keywords), geocodes them
 with Nominatim and returns one bbox (plus optional polygon) per distinct place.
 
 Run:  uvicorn NER_extractor:app --host 0.0.0.0 --port 8000
@@ -28,7 +29,7 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import shapely
@@ -40,6 +41,8 @@ from geopy.exc import GeopyError
 from geopy.geocoders import Nominatim
 from pydantic import BaseModel, ConfigDict, Field
 from shapely.geometry import mapping, shape
+
+from gazetteer import canonical_country
 
 MODULE_VERSION = "0.1.0"
 MAX_BATCH_SIZE = 100
@@ -214,23 +217,34 @@ class Extractor:
         self.geocoder = geocoder
         self.record_timeout = float(os.environ.get("RECORD_TIMEOUT", "9"))
 
-    def find_places(self, record: RecordIn) -> List[str]:
-        """Distinct place names (as written, first occurrence wins) in reading order."""
+    def find_places(self, record: RecordIn) -> List[Tuple[str, str]]:
+        """Distinct places as (name as first written, geocoding query).
+
+        NER runs on all texts; keywords are additionally matched against known countries.
+        Aliases of one country count as one place.
+        """
         texts = [record.title, record.abstract or "", *(record.keywords or [])]
-        names: Dict[str, str] = {}
+        places: Dict[str, Tuple[str, str]] = {}
+
+        def add(name: str) -> None:
+            query = canonical_country(name) or name
+            places.setdefault(query.casefold(), (name, query))
+
         for doc in self.nlp.pipe(t for t in texts if t and t.strip()):
             for ent in doc.ents:
-                if ent.label_ == LOCATION_LABEL:
-                    text = ent.text.strip()
-                    if text:
-                        names.setdefault(text.casefold(), text)
-        return list(names.values())
+                if ent.label_ == LOCATION_LABEL and ent.text.strip():
+                    add(ent.text.strip())
+        for keyword in record.keywords or []:
+            for part in keyword.split(","):
+                if canonical_country(part):
+                    add(part.strip())
+        return list(places.values())
 
     def process(self, record: RecordIn) -> RecordResult:
         deadline = time.monotonic() + self.record_timeout
         try:
-            names = self.find_places(record)
-            if not names:
+            places = self.find_places(record)
+            if not places:
                 return RecordResult(
                     record_id=record.record_id, status="no_location", extents=[],
                     message="No place names recognised in the text",
@@ -240,9 +254,9 @@ class Extractor:
             unresolved: List[str] = []
             failed: List[str] = []
             last_error = ""
-            for name in names:
+            for name, query in places:
                 try:
-                    place = self.geocoder.geocode(name, deadline)
+                    place = self.geocoder.geocode(query, deadline)
                 except GeocodeUnavailable as e:
                     failed.append(name)
                     last_error = str(e)
